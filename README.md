@@ -1,6 +1,6 @@
 # All-in-One Social Post Generator (real backend)
 
-> **[Open the live app ->](https://all-in-post-generator.vercel.app)**
+> **[Open the live app →](https://all-in-post-generator.vercel.app)**
 >
 > Free to use, no signup. This repo is the source; the deployment runs on Vercel's free tier.
 
