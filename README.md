@@ -1,6 +1,6 @@
 # All-in-One Social Post Generator (real backend)
 
-**Turn a single creative brief into platform-specific social media captions, relevant hashtags, and AI-powered content suggestions.**
+**AI-powered social media content generator that transforms a single brief into platform-specific captions and hashtags.**
 
 > **[Open the live app →](https://all-in-post-generator.vercel.app)**
 >
