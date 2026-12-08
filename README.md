@@ -1,5 +1,7 @@
 # All-in-One Social Post Generator (real backend)
 
+**Turn a single creative brief into platform-specific social media captions, relevant hashtags, and AI-powered content suggestions.**
+
 > **[Open the live app →](https://all-in-post-generator.vercel.app)**
 >
 > Free to use, no signup. This repo is the source; the deployment runs on Vercel's free tier.
