@@ -1,5 +1,7 @@
 # All-in-One Social Post Generator (real backend)
 
+[![CI](https://github.com/Rudra-Attri-Pandey/all-in-post-generator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Rudra-Attri-Pandey/all-in-post-generator/actions/workflows/ci.yml)
+
 **AI-powered social media content generator that transforms a single brief into platform-specific captions and hashtags.**
 
 > **[Open the live app →](https://all-in-post-generator.vercel.app)**
