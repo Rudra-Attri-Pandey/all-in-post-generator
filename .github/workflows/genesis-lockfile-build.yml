@@ -12,14 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - repo: auto-docs-generator
-            sha: 2a8be48d36994d3ea2949c12dbe0d71ae6cc10bc
-          - repo: tailorfit-ai
-            sha: 1bba2b230d9f74b00d5bc26ad8d53885c0c2051d
-          - repo: leadflow-360-ai
-            sha: 6f0e3343464fb9df0a2add7a1006e198433f1164
-          - repo: setflow-ai
-            sha: d1b79791d06f29ea7739e528cfedb1d97f866153
+          - repo: nexis-insights
+            sha: e7c2a50db4e38863a2d197147384627fbe94b9c7
     name: Resolve ${{ matrix.repo }}
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +26,7 @@ jobs:
           node-version: '22'
       - name: Apply compatible updates
         run: |
-          npm update express --package-lock-only --ignore-scripts --no-audit
+          npm update --package-lock-only --ignore-scripts --no-audit
           npm audit fix --package-lock-only --ignore-scripts --audit-level=moderate
       - name: Validate locked install and audit
         run: |
