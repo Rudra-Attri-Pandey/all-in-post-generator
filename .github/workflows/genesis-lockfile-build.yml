@@ -1,0 +1,55 @@
+name: Build dependency lockfile candidates
+on:
+  push:
+    branches: [ops/genesis-lockfile-build]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - repo: all-in-post-generator
+            sha: 762a707cfe5cce3f382c9ed6d297023ba9d133dc
+          - repo: youtube-decoder
+            sha: c53f80540a975b6e394e398256aec92c55be8b9b
+          - repo: guestpass-qr
+            sha: 4767aad8b0d134bbeb96cf6cb5ed91f0d76cc157
+          - repo: subslash
+            sha: 52e0caa1d925ae12ad04eed5b4d473e8ba8b46c4
+          - repo: logit-ai
+            sha: 2f0b6a115c007f4e5c75d4d0b14b2745ebad856a
+          - repo: ai-shorts-creator
+            sha: d3732cb97bcf24d36ebb1a648a30c29ffa30204b
+          - repo: auto-docs-generator
+            sha: 2a8be48d36994d3ea2949c12dbe0d71ae6cc10bc
+          - repo: tailorfit-ai
+            sha: 1bba2b230d9f74b00d5bc26ad8d53885c0c2051d
+          - repo: leadflow-360-ai
+            sha: 6f0e3343464fb9df0a2add7a1006e198433f1164
+          - repo: setflow-ai
+            sha: d1b79791d06f29ea7739e528cfedb1d97f866153
+    name: Resolve ${{ matrix.repo }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Rudra-Attri-Pandey/${{ matrix.repo }}
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Apply compatible updates
+        run: npm audit fix --package-lock-only --ignore-scripts --audit-level=high
+      - name: Validate locked install and audit
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm audit --audit-level=high
+      - name: Record dependency files
+        run: |
+          for file in package.json package-lock.json; do
+            base64 -w 0 "$file" | fold -w 4000 | sed "s/^/GENESIS $file /"
+          done
