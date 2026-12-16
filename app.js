@@ -259,7 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
       showNotice(`Could not reach the backend (${err.message}). Run \`npm start\` in this folder and retry.`, true);
     } finally {
       btnGenerate.disabled = false;
-      btnGenerate.textContent = 'Generate Post Assets';
+      btnGenerate.textContent = 'Generate Captions';
     }
   });
 
