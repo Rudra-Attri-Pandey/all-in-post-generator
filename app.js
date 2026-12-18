@@ -84,6 +84,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // Banner dismiss via addEventListener (CSP forbids inline event handlers).
+  const dismissBanner = document.getElementById('dismiss-banner');
+  if (dismissBanner) {
+    dismissBanner.addEventListener('click', () => {
+      const banner = document.getElementById('prototype-banner');
+      if (banner) banner.style.display = 'none';
+    });
+  }
+
   // Backend health check: remove prototype banner only when backend is real.
   fetch('/api/health')
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))

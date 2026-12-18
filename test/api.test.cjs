@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
+process.env.CORS_ORIGINS = 'https://allowed.example';
 for (const key of ['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','OMNIROUTE_API_KEY','GEMINI_API_KEY','SLACK_WEBHOOK_URL']) delete process.env[key];
 test('health and invalid API request', async () => {
   const app = require('../server');
@@ -22,5 +23,66 @@ test('health and invalid API request', async () => {
     assert.equal(invalid.status,400);
     assert.ok((await invalid.json()).error);
     const valid = await post({prompt:'A sample product launch',platforms:['linkedin'],tones:['professional']}); assert.equal(valid.status,200); const result=await valid.json(); assert.equal(result.ai,false); assert.ok(result.copies);
+  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+});
+
+test('CORS rejects disallowed origins without permissive headers and allows same-origin / allowlisted', async () => {
+  const app = require('../server');
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const post = (origin, body) => fetch(base + '/api/generate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Origin: origin },
+      body: JSON.stringify(body),
+    });
+
+    // Disallowed cross-origin write: rejected, no CORS headers, never a 500.
+    const evil = await post('https://evil.example', {});
+    assert.equal(evil.status, 403);
+    assert.equal(evil.headers.get('access-control-allow-origin'), null);
+    assert.equal(evil.headers.get('access-control-allow-credentials'), null);
+
+    // Disallowed preflight: no permissive CORS headers.
+    const pre = await fetch(base + '/api/generate', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'POST' },
+    });
+    assert.equal(pre.headers.get('access-control-allow-origin'), null);
+    assert.equal(pre.headers.get('access-control-allow-methods'), null);
+
+    // Same-origin browser write (the production failure): reaches validation, not the CORS error.
+    const same = await post(base, {});
+    assert.equal(same.headers.get('access-control-allow-origin'), base);
+    assert.equal(same.status, 400);
+
+    // Explicitly allowlisted origin is allowed and echoed.
+    const allowed = await post('https://allowed.example', {});
+    assert.equal(allowed.headers.get('access-control-allow-origin'), 'https://allowed.example');
+    assert.equal(allowed.status, 400);
+  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+});
+
+test('index.html is CSP-safe: no inline event handlers, CSP forbids unsafe-inline scripts', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.equal(/\son[a-z]+\s*=\s*["']/i.test(html), false, 'inline event handler attribute found');
+  assert.equal(/<script(?![^>]*\bsrc=)[^>]*>/i.test(html), false, 'inline <script> block found');
+  const js = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  assert.match(js, /getElementById\('dismiss-banner'\)/);
+  assert.match(js, /addEventListener\('click'/);
+
+  const app = require('../server');
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const res = await fetch(base + '/');
+    const csp = res.headers.get('content-security-policy') || '';
+    assert.match(csp, /script-src 'self'/);
+    assert.equal(/script-src[^;]*unsafe-inline/.test(csp), false);
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });
