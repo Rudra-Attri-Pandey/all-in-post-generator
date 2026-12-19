@@ -75,4 +75,5 @@ Deploy: `vercel.json` routes everything through `server.js`.
 
 - **Verified locally:** template-mode generation (`POST /api/generate`) returns platform posts and real TXT/MD/JSON downloads with no API key; Gemini captions are used only when `GEMINI_API_KEY` is set.
 - **Fixed in this change:** the prototype-banner dismiss button no longer uses an inline `onclick` handler, which the page's own `script-src 'self'` Content-Security-Policy blocked. It is now bound with `addEventListener`; a regression test asserts no inline event handlers or inline script blocks and that CSP does not allow `unsafe-inline` scripts.
-- **Known limitations:** template mode is deterministic, not AI-generated copy. Mobile overflow at 390 px was observed (under remediation). Hosted verification is pending redeploy.
+- **Fixed in this change:** mobile horizontal overflow at 360/390/768 px across dashboard, workflow, and results tabs (dashboard grid items constrained, preview tabs wrap; regression test added).
+- **Known limitations:** template mode is deterministic, not AI-generated copy. Hosted verification is pending redeploy.
