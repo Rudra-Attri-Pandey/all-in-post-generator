@@ -11,6 +11,12 @@ Track notable changes under Unreleased until a release is verified and published
 - Baseline HTTP response protections, API cache-control regression checks and privacy guidance.
 
 
+### Fixed
+- CORS: same-origin browser requests are matched against the request host and accepted on any deployment domain; `CORS_ORIGINS` remains an explicit cross-origin allowlist. Disallowed origins receive no permissive CORS headers and their state-changing requests are rejected with `403 {"error":"Cross-origin request rejected."}` instead of HTTP 500. Added regression tests for disallowed, same-origin and allowlisted origins.
+- Removed the inline `onclick` handler from the prototype banner dismiss button (blocked by `script-src 'self'`); it is now bound with `addEventListener`. Added a CSP-safety regression test.
+- Mobile layout: constrained dashboard grid items with `min-width: 0` and allowed preview tabs to wrap, eliminating horizontal overflow at 360/390/768 px. Added a CSS regression test.
+
+
 ### Known limitations
 - Production deployment, access control, data isolation and external service behavior have not been comprehensively verified.
 - Existing dependency audit findings remain unresolved; do not treat this baseline as production-stable.

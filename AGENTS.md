@@ -80,3 +80,9 @@ key; it checks health, rejects an empty body, and generates one template result.
 - `git status` shows no `.env`, logs or `node_modules`
 - The board row is updated in `ROOM.md` and an entry is appended to
   `docs/JOURNAL.md`
+
+## Launch remediation (18 Dec 2026)
+
+- Launch remediation (18 Dec 2026): same-origin browser CORS is accepted on any deployment host; `CORS_ORIGINS` is only a cross-origin allowlist and disallowed state-changing requests get HTTP 403 (not 500). Inline `onclick` was removed so the banner dismiss works under the page CSP (`script-src 'self'`). Production verification is pending redeploy.
+- Run `node --test test/api.test.cjs` before committing API changes; tests set `CORS_ORIGINS` explicitly for the CORS regression test.
+- Do not add inline script or inline event handlers: the server CSP uses `script-src 'self'`.

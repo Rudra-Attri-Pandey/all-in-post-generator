@@ -60,3 +60,20 @@ Deploy: `vercel.json` routes everything through `server.js`.
 
 - REAL: per-platform captions (Gemini AI when `GEMINI_API_KEY` is set, local tone templates otherwise — always labeled via `ai:true/false`); X ≤280 enforcement; per-platform image prompts as paste-ready text (`media_prompts`); `.TXT` / `.MD` / `.JSON` bundle download, copy-all, copy-hashtags; platform checkboxes and char counters in the UI.
 - NOT real (labeled placeholders in the UI): AI images, slideshow video rendering, music overlay, ZIP export (exports are real text files with honest extensions).
+
+---
+
+## Launch readiness check (18 Dec 2026)
+
+- **Live app:** https://all-in-post-generator.vercel.app
+- **Source:** https://github.com/Rudra-Attri-Pandey/all-in-post-generator
+- **Screenshots:** ![Dashboard](docs/screenshots/dashboard.png)
+
+  _Genuine capture of this app running against synthetic data during the launch audit on 18 Dec 2026; not a mockup. Promotional graphics are stored separately and labeled as promotional._
+- **Tests:** `npm install` then `node --test test/api.test.cjs`. The same command runs in CI on every push.
+- **Deployment status:** the CORS/auth remediation in this branch is **not yet deployed to production**. Local and CI results are local evidence only; hosted verification is pending a redeploy.
+
+- **Verified locally:** template-mode generation (`POST /api/generate`) returns platform posts and real TXT/MD/JSON downloads with no API key; Gemini captions are used only when `GEMINI_API_KEY` is set.
+- **Fixed in this change:** the prototype-banner dismiss button no longer uses an inline `onclick` handler, which the page's own `script-src 'self'` Content-Security-Policy blocked. It is now bound with `addEventListener`; a regression test asserts no inline event handlers or inline script blocks and that CSP does not allow `unsafe-inline` scripts.
+- **Fixed in this change:** mobile horizontal overflow at 360/390/768 px across dashboard, workflow, and results tabs (dashboard grid items constrained, preview tabs wrap; regression test added).
+- **Known limitations:** template mode is deterministic, not AI-generated copy. Hosted verification is pending redeploy.

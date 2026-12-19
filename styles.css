@@ -102,6 +102,10 @@ body {
   align-items: start;
 }
 
+.dashboard-grid > * {
+  min-width: 0;
+}
+
 @media (max-width: 900px) {
   .dashboard-grid {
     grid-template-columns: 1fr;
@@ -278,6 +282,7 @@ textarea:focus, select:focus {
 
 .preview-tabs {
   display: flex;
+  flex-wrap: wrap;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
