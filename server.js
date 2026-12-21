@@ -97,7 +97,9 @@ app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHeaders:
 // Sensitive-file guard: never expose secrets or server internals.
 const SENSITIVE = /(\.env(\.|$)|package(-lock)?\.json|(\/|^)server\.js$|\.map$)/i;
 app.use((req, res, next) => {
-  if (SENSITIVE.test(req.path)) return res.status(404).json({ error: 'Not found' });
+  let p;
+  try { p = decodeURIComponent(req.path); } catch { return res.sendStatus(400); }
+  if (SENSITIVE.test(p)) return res.status(404).json({ error: 'Not found' });
   next();
 });
 app.use(express.static(APP_DIR, { dotfiles: 'deny', index: 'index.html' }));
@@ -257,7 +259,7 @@ async function callGemini(prompt, tones, platforms) {
   let data = null;
   for (const model of GEMINI_MODELS) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 30000);
+    const timer = setTimeout(() => ctrl.abort(), 8000);
     try {
       const r = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`,
