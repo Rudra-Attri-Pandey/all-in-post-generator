@@ -29,6 +29,14 @@ test('Post Generator: URL-encoded static guard blocks sensitive files', async ()
       '/%2eenv',
       '/%2e.git/config',
       '/package.json',
+      '/firebase-auth.js',
+      '/firebase-token.js',
+      '/FIREBASE-AUTH-ROLLOUT.md',
+      '/account-schema.sql',
+      '/%66irebase-auth.js',
+      '/%2566irebase-token.js',
+      '/%41GENTS.md',
+      '/%74est/api.test.cjs',
     ];
     for (const p of encodedPaths) {
       const res = await fetch(base + p);
