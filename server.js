@@ -12,6 +12,7 @@
 'use strict';
 
 require('dotenv').config();
+const firebaseAuth = require('./firebase-auth');
 const path = require('path');
 const net = require('net');
 const express = require('express');
@@ -86,21 +87,59 @@ app.use(cors((req, cb) => {
   cb(null, { origin: isAllowedOrigin(req) ? (req.headers.origin || false) : false });
 }));
 // Defense-in-depth: never process a state-changing request from a disallowed origin.
+const APP_AUTH_ORIGIN = (process.env.APP_AUTH_ORIGIN || '').replace(/\/$/, '');
 app.use((req, res, next) => {
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+  if (firebaseAuth.enabled && req.path.startsWith('/auth/')) {
+    if (APP_AUTH_ORIGIN && req.headers.origin === APP_AUTH_ORIGIN) return next();
+    return res.status(403).json({ error: 'Cross-origin request rejected.' });
+  }
   if (isAllowedOrigin(req)) return next();
   return res.status(403).json({ error: 'Cross-origin request rejected.' });
 });
 app.use(express.json({ limit: '10kb' }));
 app.use('/api/', rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHeaders: 'draft-7' }));
 
-// Sensitive-file guard: never expose secrets or server internals.
-const SENSITIVE = /(\.env(\.|$)|package(-lock)?\.json|(\/|^)server\.js$|\.map$)/i;
+// Sensitive-file guard: decode (up to 3 passes) + lowercase before blocking
+// secrets, server internals, Firebase modules, docs, tests, and config.
+// Runs BEFORE /auth/ and firebaseAuth.install so private files always return 404.
+const SENSITIVE = /(\.env(\.|$)|package(-lock)?\.json|(\/|^)(server|firebase-auth|firebase-token)\.js$|account-schema\.sql$|firebase-auth-rollout\.md$|\.map$)/i;
+const POSTGEN_BLOCKED_PREFIXES = ['/agents.md', '/room.md', '/skill.md', '/claude.md', '/gemini.md', '/llms.txt', '/readme.md', '/test/', '/docs/'];
+const POSTGEN_BLOCKED_FILES = ['/package.json', '/package-lock.json', '/vercel.json', '/server.js', '/firebase-auth.js', '/firebase-token.js', '/firebase-auth-rollout.md', '/account-schema.sql', '/.env', '/.npmrc'];
 app.use((req, res, next) => {
-  if (SENSITIVE.test(req.path)) return res.status(404).json({ error: 'Not found' });
+  let p = req.path;
+  for (let i = 0; i < 3; i++) {
+    let decoded;
+    try { decoded = decodeURIComponent(p); } catch { return res.sendStatus(400); }
+    if (decoded === p) break;
+    p = decoded;
+  }
+  const lower = p.toLowerCase();
+  if (SENSITIVE.test(lower)
+      || lower.includes('/.git')
+      || POSTGEN_BLOCKED_PREFIXES.some(prefix => lower.startsWith(prefix))
+      || POSTGEN_BLOCKED_FILES.includes(lower)) {
+    return res.status(404).json({ error: 'Not found' });
+  }
   next();
 });
-app.use(express.static(APP_DIR, { dotfiles: 'deny', index: 'index.html' }));
+// Public asset allowlist — only explicitly named frontend assets are served.
+// Everything else (server.js, firebase-*.js, .env, .git, AGENTS.md, test/, docs/, vercel.json, etc.) is blocked by default.
+function servePostGenAsset(fileName, contentType) {
+  return (_req, res) => {
+    res.setHeader('Content-Type', contentType);
+    res.sendFile(path.join(APP_DIR, fileName));
+  };
+}
+
+app.get('/', servePostGenAsset('index.html', 'text/html'));
+app.get('/app.js', servePostGenAsset('app.js', 'application/javascript'));
+app.get('/styles.css', servePostGenAsset('styles.css', 'text/css'));
+
+// Optional Firebase authentication — all tool APIs remain public; no requireAccount.
+app.use('/auth/', rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHeaders: 'draft-7' }));
+firebaseAuth.install(app);
+app.use('/auth', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
 // --- Local tone-template generator (VERBATIM from the frontend mock) ------
 // Used ONLY for honest keyless fallback, always with ai:false + notice.
@@ -255,9 +294,17 @@ async function callGemini(prompt, tones, platforms) {
   };
   let lastErr = null;
   let data = null;
+  // Bounded total request-time budget: all Gemini model attempts together
+  // must not exceed TOTAL_TIMEOUT_MS (default 8000ms), preventing sequential
+  // retries from exceeding the Vercel Hobby 10s function timeout.
+  const TOTAL_TIMEOUT_MS = 6500;
+  const deadline = Date.now() + TOTAL_TIMEOUT_MS;
   for (const model of GEMINI_MODELS) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break; // budget exhausted
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 30000);
+    const perModelMs = Math.min(8000, remaining);
+    const timer = setTimeout(() => ctrl.abort(), perModelMs);
     try {
       const r = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`,
