@@ -257,9 +257,17 @@ async function callGemini(prompt, tones, platforms) {
   };
   let lastErr = null;
   let data = null;
+  // Bounded total request-time budget: all Gemini model attempts together
+  // must not exceed TOTAL_TIMEOUT_MS (default 8000ms), preventing sequential
+  // retries from exceeding the Vercel Hobby 10s function timeout.
+  const TOTAL_TIMEOUT_MS = 8000;
+  const deadline = Date.now() + TOTAL_TIMEOUT_MS;
   for (const model of GEMINI_MODELS) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break; // budget exhausted
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const perModelMs = Math.min(8000, remaining);
+    const timer = setTimeout(() => ctrl.abort(), perModelMs);
     try {
       const r = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`,

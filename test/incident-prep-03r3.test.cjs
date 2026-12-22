@@ -3,6 +3,10 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
+
+// Isolate test databases to the OS temp dir — never write to repo root
+process.env.DATABASE_PATH = path.join(os.tmpdir(), 'post-generator-incident-prep-03r3-test.db');
 
 // ============================================================
 // All-in-One Social Post Generator — Incident Prep Regression Tests
@@ -20,7 +24,8 @@ test('Post Generator: URL-encoded static guard blocks sensitive files', async ()
     const base = 'http://127.0.0.1:' + server.address().port;
 
     const encodedPaths = [
-      '/%2eserver.js',
+      '/%73erver.js',      // URL-encoded server.js
+      '/%2eserver.js',     // decodes to /.server.js (nonexistent)
       '/%2eenv',
       '/%2e.git/config',
       '/package.json',
@@ -35,10 +40,64 @@ test('Post Generator: URL-encoded static guard blocks sensitive files', async ()
   }
 });
 
-test('Post Generator: Gemini per-model timeout capped at 8000ms', async () => {
+test('Post Generator: Gemini per-model timeout capped at 8000ms with bounded total budget', async () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.ok(src.includes("setTimeout(() => ctrl.abort(), 8000)"), 'Gemini timeout should be capped at 8000ms');
-  assert.ok(!src.includes("setTimeout(() => ctrl.abort(), 30000)"), 'Should not use 30000ms timeout');
+  assert.ok(src.includes('Math.min(8000, remaining)'), 'Per-model timeout should be Math.min(8000, remaining)');
+  assert.ok(src.includes('const deadline = Date.now() + TOTAL_TIMEOUT_MS'), 'Should have bounded total deadline');
+  assert.ok(src.includes('const TOTAL_TIMEOUT_MS = 8000'), 'Total budget should be 8000ms');
+  assert.ok(!src.includes('setTimeout(() => ctrl.abort(), 30000)'), 'Should not use 30000ms timeout');
+});
+
+test('Post Generator: bounded total timeout with hanging mock providers', async () => {
+  process.env.CORS_ORIGINS = 'https://allowed.example';
+  process.env.GEMINI_API_KEY = 'fake-key-for-test';
+  for (const key of ['SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','OMNIROUTE_API_KEY','SLACK_WEBHOOK_URL']) delete process.env[key];
+
+  // Clear cache to pick up GEMINI_API_KEY (AI mode)
+  delete require.cache[require.resolve('../server')];
+  const app = require('../server');
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const base = 'http://127.0.0.1:' + server.address().port;
+
+    // Mock global fetch: hang for external Gemini calls, use real fetch for local server
+    const originalFetch = globalThis.fetch;
+    const hangingPromise = new Promise((_resolve, reject) => {
+      setTimeout(() => reject(new Error('mock gateway timeout')), 100);
+    });
+    globalThis.fetch = (url, opts) => {
+      if (typeof url === 'string' && url.startsWith('http://127.0.0.1')) {
+        return originalFetch(url, opts);
+      }
+      return hangingPromise;
+    };
+
+    try {
+      const start = Date.now();
+      const res = await fetch(base + '/api/generate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ prompt: 'Test campaign', tones: ['professional'], platforms: ['x', 'linkedin'] }),
+      });
+      const elapsed = Date.now() - start;
+
+      // Total bounded budget should complete well under 10s (Vercel Hobby limit),
+      // not 2 × 8000ms = ~16s sequential
+      assert.ok(elapsed < 10000, `Bounded timeout: elapsed ${elapsed}ms should be < 10000ms`);
+
+      // Should fall back to template mode with ai: false
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.ai, false);
+      assert.ok(body.notice && body.notice.includes('AI generation failed'));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
 });
 
 test('Post Generator: /api/health returns ok and mode', async () => {
