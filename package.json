@@ -4,7 +4,8 @@
   "description": "Generate multi-platform social post captions (AI via Gemini, honest local-template fallback). Text only — no image/video/music rendering.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test test/*.test.cjs"
   },
   "author": "Void Reformer Industries",
   "license": "ISC",

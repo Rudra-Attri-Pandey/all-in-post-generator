@@ -44,7 +44,7 @@ test('Post Generator: Gemini per-model timeout capped at 8000ms with bounded tot
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.ok(src.includes('Math.min(8000, remaining)'), 'Per-model timeout should be Math.min(8000, remaining)');
   assert.ok(src.includes('const deadline = Date.now() + TOTAL_TIMEOUT_MS'), 'Should have bounded total deadline');
-  assert.ok(src.includes('const TOTAL_TIMEOUT_MS = 8000'), 'Total budget should be 8000ms');
+  assert.ok(src.includes('const TOTAL_TIMEOUT_MS = 6500'), 'Total budget should be 6500ms');
   assert.ok(!src.includes('setTimeout(() => ctrl.abort(), 30000)'), 'Should not use 30000ms timeout');
 });
 
@@ -61,16 +61,23 @@ test('Post Generator: bounded total timeout with hanging mock providers', async 
     await once(server, 'listening');
     const base = 'http://127.0.0.1:' + server.address().port;
 
-    // Mock global fetch: hang for external Gemini calls, use real fetch for local server
+    // Mock global fetch: abort-aware hanging mock for external Gemini calls,
+    // real fetch for local server. Rejects only when callGemini's AbortSignal aborts.
     const originalFetch = globalThis.fetch;
-    const hangingPromise = new Promise((_resolve, reject) => {
-      setTimeout(() => reject(new Error('mock gateway timeout')), 100);
-    });
     globalThis.fetch = (url, opts) => {
       if (typeof url === 'string' && url.startsWith('http://127.0.0.1')) {
         return originalFetch(url, opts);
       }
-      return hangingPromise;
+      return new Promise((_resolve, reject) => {
+        const signal = opts?.signal;
+        if (signal && signal.aborted) {
+          reject(new Error('mock gateway timeout'));
+        } else if (signal) {
+          signal.addEventListener('abort', () => reject(new Error('mock gateway timeout')), { once: true });
+        } else {
+          setTimeout(() => reject(new Error('mock gateway timeout')), 100);
+        }
+      });
     };
 
     try {
@@ -120,4 +127,9 @@ test('Post Generator: /api/health returns ok and mode', async () => {
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
   }
+});
+
+// Guaranteed temp DB cleanup after all tests complete
+process.on('exit', () => {
+  try { fs.rmSync(TEST_DB_PATH, { force: true }); } catch {}
 });

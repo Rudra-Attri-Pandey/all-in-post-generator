@@ -102,7 +102,29 @@ app.use((req, res, next) => {
   if (SENSITIVE.test(p)) return res.status(404).json({ error: 'Not found' });
   next();
 });
-app.use(express.static(APP_DIR, { dotfiles: 'deny', index: 'index.html' }));
+// Public asset allowlist — only explicitly named frontend assets are served.
+// Everything else (server.js, .env, .git, AGENTS.md, test/, docs/, vercel.json, etc.) is blocked by default.
+function servePostGenAsset(fileName, contentType) {
+  return (_req, res) => {
+    res.setHeader('Content-Type', contentType);
+    res.sendFile(path.join(APP_DIR, fileName));
+  };
+}
+
+app.get('/', servePostGenAsset('index.html', 'text/html'));
+app.get('/app.js', servePostGenAsset('app.js', 'application/javascript'));
+app.get('/styles.css', servePostGenAsset('styles.css', 'text/css'));
+
+// Explicitly block internal docs, test artifacts, config, and server files.
+const POSTGEN_BLOCKED_PREFIXES = ['/AGENTS.md', '/ROOM.md', '/SKILL.md', '/CLAUDE.md', '/GEMINI.md', '/llms.txt', '/README.md', '/test/', '/docs/'];
+const POSTGEN_BLOCKED_FILES = ['/package.json', '/package-lock.json', '/vercel.json', '/server.js', '/.env', '/.npmrc'];
+app.use((req, res, next) => {
+  const p = req.path;
+  if (POSTGEN_BLOCKED_PREFIXES.some(prefix => p.startsWith(prefix)) || POSTGEN_BLOCKED_FILES.includes(p)) {
+    return res.status(404).send('Not found');
+  }
+  next();
+});
 
 // --- Local tone-template generator (VERBATIM from the frontend mock) ------
 // Used ONLY for honest keyless fallback, always with ai:false + notice.
@@ -260,7 +282,7 @@ async function callGemini(prompt, tones, platforms) {
   // Bounded total request-time budget: all Gemini model attempts together
   // must not exceed TOTAL_TIMEOUT_MS (default 8000ms), preventing sequential
   // retries from exceeding the Vercel Hobby 10s function timeout.
-  const TOTAL_TIMEOUT_MS = 8000;
+  const TOTAL_TIMEOUT_MS = 6500;
   const deadline = Date.now() + TOTAL_TIMEOUT_MS;
   for (const model of GEMINI_MODELS) {
     const remaining = deadline - Date.now();
